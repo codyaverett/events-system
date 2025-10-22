@@ -1,0 +1,87 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: event-dash-db
+    environment:
+      POSTGRES_USER: eventdash
+      POSTGRES_PASSWORD: eventdash123
+      POSTGRES_DB: eventdash
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - event-dash-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eventdash"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: event-dash-api
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: eventdash
+      DB_USER: eventdash
+      DB_PASSWORD: eventdash123
+      JWT_SECRET: your-secret-key-change-in-production
+      CORS_ORIGIN: http://localhost:3000
+    ports:
+      - "5001:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - event-dash-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    container_name: event-dash-dashboard
+    environment:
+      VITE_API_URL: http://localhost:5001/api
+      VITE_WS_URL: ws://localhost:5001
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+    networks:
+      - event-dash-network
+
+  cli:
+    build:
+      context: ./cli
+      dockerfile: Dockerfile
+    container_name: event-dash-cli
+    environment:
+      API_URL: http://api:5000/api
+    networks:
+      - event-dash-network
+    stdin_open: true
+    tty: true
+    profiles:
+      - cli
+
+volumes:
+  postgres_data:
+
+networks:
+  event-dash-network:
+    driver: bridge

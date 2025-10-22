@@ -1,0 +1,18 @@
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+
+# Install all dependencies
+RUN npm install
+
+# Copy application code
+COPY . .
+
+# Make CLI executable
+RUN chmod +x src/index.js
+
+# Set entrypoint
+ENTRYPOINT ["node", "src/index.js"]
